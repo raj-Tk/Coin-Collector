@@ -12,6 +12,9 @@ const COIN_RADIUS = 18;
 const MIN_PLAYERS_TO_START = 2;
 const COIN_SPAWN_INTERVAL_MS = 3500;
 const MAX_ACTIVE_COINS = 5;
+const COUNTDOWN_DURATION_MS = 3000;
+const MATCH_DURATION_MS = 60000;
+const POST_GAME_DURATION_MS = 5000;
 const COLOR_PALETTE = ['#4F46E5', '#0F766E', '#DC2626', '#DB2777'];
 const wss = new WebSocketServer({ port: PORT });
 const clients = new Map();
@@ -20,6 +23,10 @@ const coins = [];
 let phase = 'waiting';
 let lastUpdate = Date.now();
 let colorIndex = 0;
+let countdownEndsAt = null;
+let matchEndsAt = null;
+let postGameEndsAt = null;
+let lastResult = null;
 console.log(`Game server running on ws://localhost:${PORT}`);
 wss.on('connection', (socket) => {
     const connectionId = randomUUID();
@@ -74,11 +81,20 @@ function handleClientMessage(connectionId, socket, payload) {
         players.set(connectionId, player);
         console.log(`Player ${name} joined (${connectionId})`);
         if (phase === 'waiting' && players.size >= MIN_PLAYERS_TO_START) {
-            startMatch();
+            startCountdown();
         }
         else {
             broadcastLobby();
         }
+        return;
+    }
+    if (data.type === 'ping') {
+        const response = {
+            type: 'pong',
+            clientSentTime: data.clientSentTime,
+            serverTime: Date.now(),
+        };
+        sendWithLatency(socket, response);
         return;
     }
     if (!clients.has(connectionId)) {
@@ -99,13 +115,30 @@ function handleDisconnect(connectionId) {
     if (removed) {
         players.delete(connectionId);
     }
-    if (phase === 'running' && players.size < MIN_PLAYERS_TO_START) {
+    if ((phase === 'running' || phase === 'countdown' || phase === 'gameover') && players.size < MIN_PLAYERS_TO_START) {
         transitionToWaiting();
     }
     broadcastLobby();
 }
+function startCountdown() {
+    if (phase === 'countdown') {
+        return;
+    }
+    phase = 'countdown';
+    countdownEndsAt = Date.now() + COUNTDOWN_DURATION_MS;
+    matchEndsAt = null;
+    postGameEndsAt = null;
+    lastResult = null;
+    coins.length = 0;
+    console.log('Countdown started');
+    broadcastLobby();
+}
 function startMatch() {
     phase = 'running';
+    countdownEndsAt = null;
+    matchEndsAt = Date.now() + MATCH_DURATION_MS;
+    postGameEndsAt = null;
+    lastResult = null;
     coins.length = 0;
     players.forEach((player) => {
         player.score = 0;
@@ -116,10 +149,30 @@ function startMatch() {
     console.log('Match started');
     broadcastLobby();
 }
-function transitionToWaiting() {
-    phase = 'waiting';
+function endMatch() {
+    if (phase !== 'running') {
+        return;
+    }
+    phase = 'gameover';
+    matchEndsAt = null;
+    countdownEndsAt = null;
+    postGameEndsAt = Date.now() + POST_GAME_DURATION_MS;
+    lastResult = calculateResult();
     coins.length = 0;
-    console.log('Returning to lobby - insufficient players');
+    console.log('Match finished');
+    broadcastLobby();
+}
+function transitionToWaiting() {
+    if (phase === 'waiting') {
+        return;
+    }
+    phase = 'waiting';
+    countdownEndsAt = null;
+    matchEndsAt = null;
+    postGameEndsAt = null;
+    lastResult = null;
+    coins.length = 0;
+    console.log('Returning to lobby');
     broadcastLobby();
 }
 function broadcastLobby() {
@@ -128,6 +181,9 @@ function broadcastLobby() {
         connectedPlayers: players.size,
         requiredPlayers: MIN_PLAYERS_TO_START,
         phase,
+        countdownMs: getCountdownRemainingMs(),
+        matchRemainingMs: getMatchRemainingMs(),
+        result: phase === 'gameover' ? lastResult : null,
     };
     broadcast(message);
 }
@@ -136,6 +192,9 @@ function broadcastState() {
         type: 'state',
         serverTime: Date.now(),
         phase,
+        countdownMs: getCountdownRemainingMs(),
+        matchRemainingMs: getMatchRemainingMs(),
+        result: phase === 'gameover' ? lastResult : null,
         players: Array.from(players.values()).map((player) => ({
             id: player.id,
             name: player.name,
@@ -146,6 +205,18 @@ function broadcastState() {
         coins: coins.map((coin) => ({ id: coin.id, position: { ...coin.position } })),
     };
     broadcast(payload);
+}
+function getCountdownRemainingMs() {
+    if (!countdownEndsAt || phase !== 'countdown') {
+        return null;
+    }
+    return Math.max(countdownEndsAt - Date.now(), 0);
+}
+function getMatchRemainingMs() {
+    if (!matchEndsAt || phase !== 'running') {
+        return null;
+    }
+    return Math.max(matchEndsAt - Date.now(), 0);
 }
 function broadcast(message) {
     const serialized = JSON.stringify(message);
@@ -166,9 +237,33 @@ function ticker() {
     const delta = (now - lastUpdate) / 1000;
     lastUpdate = now;
     if (phase === 'running') {
-        updatePlayers(delta);
-        resolveCoinCollisions();
-        ensureMinimumCoins();
+        if (players.size < MIN_PLAYERS_TO_START) {
+            transitionToWaiting();
+        }
+        else {
+            updatePlayers(delta);
+            resolveCoinCollisions();
+            ensureMinimumCoins();
+            if (matchEndsAt && now >= matchEndsAt) {
+                endMatch();
+            }
+        }
+    }
+    else if (phase === 'countdown') {
+        if (players.size < MIN_PLAYERS_TO_START) {
+            transitionToWaiting();
+        }
+        else if (countdownEndsAt && now >= countdownEndsAt) {
+            startMatch();
+        }
+    }
+    else if (phase === 'gameover') {
+        if (players.size < MIN_PLAYERS_TO_START) {
+            transitionToWaiting();
+        }
+        else if (postGameEndsAt && now >= postGameEndsAt) {
+            startCountdown();
+        }
     }
     setTimeout(ticker, 1000 / TICK_RATE);
 }
@@ -208,6 +303,17 @@ function ensureMinimumCoins() {
     while (coins.length < Math.min(MAX_ACTIVE_COINS, players.size || 1)) {
         spawnCoin();
     }
+}
+function calculateResult() {
+    if (players.size === 0) {
+        return null;
+    }
+    const ordered = Array.from(players.values()).sort((a, b) => b.score - a.score);
+    const topScore = ordered[0]?.score ?? 0;
+    const winners = ordered
+        .filter((player) => player.score === topScore)
+        .map((player) => ({ id: player.id, name: player.name, score: player.score }));
+    return { winners, topScore, isTie: winners.length > 1 };
 }
 function findNearbyPlayer(point, threshold) {
     for (const player of players.values()) {
