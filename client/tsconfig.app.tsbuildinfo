@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/components/gamecanvas.tsx","./src/components/latencybadge.tsx","./src/components/lobbyoverlay.tsx","./src/components/scoreboard.tsx","./src/hooks/usegameclient.ts"],"version":"5.9.3"}

@@ -1,0 +1,20 @@
+{
+  "name": "coin-collector-server",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.12",
+    "@types/node": "^22.8.6",
+    "tsx": "^4.15.7",
+    "typescript": "^5.6.3"
+  }
+}
