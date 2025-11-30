@@ -1,9 +1,13 @@
-import type { LobbyInfo, PlayerSnapshot } from '../types';
+import type { LobbyInfo, MatchResult, Phase, PlayerSnapshot } from '../types';
 import type { ConnectionStatus } from '../hooks/useGameClient';
 
 interface ScoreboardProps {
   players: PlayerSnapshot[];
   lobby: LobbyInfo;
+  phase: Phase;
+  countdownMs: number | null;
+  matchRemainingMs: number | null;
+  result: MatchResult | null;
   latencyMs: number | null;
   serverLatencyMs: number;
   hasLiveLatency: boolean;
@@ -13,7 +17,7 @@ interface ScoreboardProps {
 
 const statusLabel: Record<ConnectionStatus, string> = {
   connecting: 'Connecting...',
-  waiting: 'Lobby',
+  waiting: 'Connected',
   running: 'In Match',
   disconnected: 'Disconnected',
 };
@@ -21,6 +25,10 @@ const statusLabel: Record<ConnectionStatus, string> = {
 export function Scoreboard({
   players,
   lobby,
+  phase,
+  countdownMs,
+  matchRemainingMs,
+  result,
   latencyMs,
   serverLatencyMs,
   hasLiveLatency,
@@ -31,6 +39,9 @@ export function Scoreboard({
   const latencyHint = hasLiveLatency
     ? `Sampled at ${formatTimestamp(liveLatencyUpdatedAt)}`
     : `Server sim delay ${serverLatencyMs} ms`;
+  const phaseLabel = getPhaseLabel(phase);
+  const phaseSubtext = getPhaseSubtext(phase, lobby, result, countdownMs, matchRemainingMs);
+  const winnerNames = result?.winners.map((winner) => winner.name).join(' & ') ?? '';
 
   return (
     <aside className="scoreboard" aria-label="Scoreboard and status panel">
@@ -40,11 +51,24 @@ export function Scoreboard({
           <p className={`scoreboard__status-text status-${status}`}>{statusLabel[status]}</p>
         </div>
         <div>
+          <p className="scoreboard__eyebrow">Phase</p>
+          <p className="scoreboard__status-text">{phaseLabel}</p>
+          <p className="scoreboard__subtext">{phaseSubtext}</p>
+        </div>
+        <div>
           <p className="scoreboard__eyebrow">Server to client latency</p>
           <p className="scoreboard__status-text">{latencyDisplay}</p>
           <p className="scoreboard__subtext">{latencyHint}</p>
         </div>
       </div>
+
+      {phase === 'gameover' && result && (
+        <div className="scoreboard__result" role="status">
+          <p className="scoreboard__eyebrow">{result.isTie ? 'Top Pilots' : 'Champion'}</p>
+          <p className="scoreboard__status-text">{winnerNames}</p>
+          <p className="scoreboard__subtext">Score {result.topScore}</p>
+        </div>
+      )}
 
       <div className="scoreboard__lobby" aria-live="polite">
         <p className="scoreboard__eyebrow">Lobby</p>
@@ -69,7 +93,7 @@ export function Scoreboard({
 
       <div className="scoreboard__controls">
         <p className="scoreboard__eyebrow">Controls</p>
-        <p>WASD / Arrow Keys · Collect every coin you can reach.</p>
+        <p>WASD / Arrow Keys · Collect coins and weave through the neon maze walls.</p>
       </div>
     </aside>
   );
@@ -80,4 +104,44 @@ function formatTimestamp(timestamp: number | null) {
     return 'N/A';
   }
   return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function getPhaseSubtext(
+  phase: Phase,
+  lobby: LobbyInfo,
+  result: MatchResult | null,
+  countdownMs: number | null,
+  matchRemainingMs: number | null,
+) {
+  switch (phase) {
+    case 'waiting': {
+      const missing = Math.max(lobby.requiredPlayers - lobby.connectedPlayers, 0);
+      return missing === 0 ? 'Ready to start' : `${missing} more to launch`;
+    }
+    case 'countdown':
+      return countdownMs ? `Starting in ${Math.ceil(countdownMs / 1000)}...` : 'Preparing arena';
+    case 'running':
+      return matchRemainingMs !== null
+        ? `${Math.ceil(matchRemainingMs / 1000)}s left to collect`
+        : 'Collect coins to win';
+    case 'gameover':
+      return result && result.winners.length > 0 ? `${result.isTie ? 'Tie at' : 'Top score'} ${result.topScore}` : 'Round complete';
+    default:
+      return '';
+  }
+}
+
+function getPhaseLabel(phase: Phase) {
+  switch (phase) {
+    case 'waiting':
+      return 'Waiting';
+    case 'countdown':
+      return 'Countdown';
+    case 'running':
+      return 'Running';
+    case 'gameover':
+      return 'Game Over';
+    default:
+      return 'Unknown';
+  }
 }

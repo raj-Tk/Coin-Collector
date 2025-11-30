@@ -3,6 +3,7 @@ import { GameCanvas } from './components/GameCanvas';
 import { Scoreboard } from './components/Scoreboard';
 import { LobbyOverlay } from './components/LobbyOverlay';
 import { useGameClient } from './hooks/useGameClient';
+import { useGameAudio } from './hooks/useGameAudio';
 
 function useDefaultName() {
   return useMemo(() => `Pilot-${Math.floor(Math.random() * 900 + 100)}`, []);
@@ -68,17 +69,42 @@ interface GameSurfaceProps {
 
 function GameSurface({ playerName, onLeave }: GameSurfaceProps) {
   const game = useGameClient(playerName);
+  useGameAudio({
+    phase: game.phase,
+    countdownMs: game.countdownMs,
+    players: game.players,
+    selfId: game.playerId,
+    result: game.result,
+  });
 
   return (
     <section className="game-surface">
       <div className="board">
-        <GameCanvas players={game.players} coins={game.coins} world={game.world} phase={game.phase} />
-        <LobbyOverlay phase={game.phase} status={game.status} lobby={game.lobby} />
+        <GameCanvas
+          players={game.players}
+          coins={game.coins}
+          world={game.world}
+          phase={game.phase}
+          countdownMs={game.countdownMs}
+          matchRemainingMs={game.matchRemainingMs}
+          result={game.result}
+        />
+        <LobbyOverlay
+          phase={game.phase}
+          status={game.status}
+          lobby={game.lobby}
+          countdownMs={game.countdownMs}
+          result={game.result}
+        />
       </div>
       <aside>
         <Scoreboard
           players={game.players}
           lobby={game.lobby}
+          phase={game.phase}
+          countdownMs={game.countdownMs}
+          matchRemainingMs={game.matchRemainingMs}
+          result={game.result}
           latencyMs={game.latencyMs}
           serverLatencyMs={game.serverLatencyMs}
           hasLiveLatency={game.hasLiveLatency}

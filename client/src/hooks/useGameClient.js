@@ -16,22 +16,37 @@ var INPUT_RATE = 30;
 var INTERPOLATION_DELAY_MS = 220;
 var MAX_BUFFER_SIZE = 60;
 var DEFAULT_SERVER_LATENCY_MS = 200;
+var PING_INTERVAL_MS = 1000;
+var LATENCY_SMOOTHING = 0.4;
 export function useGameClient(playerName) {
     var _a = useState('connecting'), status = _a[0], setStatus = _a[1];
     var _b = useState('waiting'), phase = _b[0], setPhase = _b[1];
-    var _c = useState({ width: 960, height: 540, playerRadius: 24, coinRadius: 18 }), world = _c[0], setWorld = _c[1];
+    var _c = useState({ width: 960, height: 540, playerRadius: 16, coinRadius: 18, walls: [] }), world = _c[0], setWorld = _c[1];
     var _d = useState(DEFAULT_SERVER_LATENCY_MS), serverLatencyMs = _d[0], setServerLatencyMs = _d[1];
-    var _e = useState([]), coins = _e[0], setCoins = _e[1];
-    var _f = useState([]), players = _f[0], setPlayers = _f[1];
-    var _g = useState({ connectedPlayers: 0, requiredPlayers: 2 }), lobby = _g[0], setLobby = _g[1];
+    var _e = useState(null), liveLatencyMs = _e[0], setLiveLatencyMs = _e[1];
+    var _f = useState(null), liveLatencyUpdatedAt = _f[0], setLiveLatencyUpdatedAt = _f[1];
+    var _g = useState([]), coins = _g[0], setCoins = _g[1];
+    var _h = useState([]), players = _h[0], setPlayers = _h[1];
+    var _j = useState({ connectedPlayers: 0, requiredPlayers: 2 }), lobby = _j[0], setLobby = _j[1];
+    var _k = useState(null), countdownMs = _k[0], setCountdownMs = _k[1];
+    var _l = useState(null), matchRemainingMs = _l[0], setMatchRemainingMs = _l[1];
+    var _m = useState(null), result = _m[0], setResult = _m[1];
+    var _o = useState(null), playerId = _o[0], setPlayerId = _o[1];
     var socketRef = useRef(null);
-    var _h = useState(0), connectionKey = _h[0], setConnectionKey = _h[1];
+    var _p = useState(0), connectionKey = _p[0], setConnectionKey = _p[1];
     var playerIdRef = useRef(null);
     var lastInputRef = useRef({ up: false, down: false, left: false, right: false });
     var inputSeqRef = useRef(0);
     var bufferRef = useRef({});
     var metaRef = useRef(new Map());
     var timeOffsetRef = useRef(null);
+    var pendingPingsRef = useRef(new Map());
+    var applyPhaseMeta = function (meta) {
+        var _a, _b, _c;
+        setCountdownMs((_a = meta === null || meta === void 0 ? void 0 : meta.countdownMs) !== null && _a !== void 0 ? _a : null);
+        setMatchRemainingMs((_b = meta === null || meta === void 0 ? void 0 : meta.matchRemainingMs) !== null && _b !== void 0 ? _b : null);
+        setResult((_c = meta === null || meta === void 0 ? void 0 : meta.result) !== null && _c !== void 0 ? _c : null);
+    };
     var reconnect = useCallback(function () {
         setConnectionKey(function (value) { return value + 1; });
         var socket = socketRef.current;
@@ -133,17 +148,25 @@ export function useGameClient(playerName) {
         switch (payload.type) {
             case 'welcome':
                 playerIdRef.current = payload.playerId;
+                setPlayerId(payload.playerId);
                 setWorld(payload.world);
                 setPhase(payload.phase);
+                setStatus(payload.phase === 'running' ? 'running' : 'waiting');
+                applyPhaseMeta();
                 setServerLatencyMs(payload.latencyMs);
                 break;
             case 'lobby':
                 setPhase(payload.phase);
                 setLobby({ connectedPlayers: payload.connectedPlayers, requiredPlayers: payload.requiredPlayers });
                 setStatus(payload.phase === 'running' ? 'running' : 'waiting');
+                applyPhaseMeta(payload);
                 break;
             case 'state':
                 ingestState(payload);
+                applyPhaseMeta(payload);
+                break;
+            case 'pong':
+                handlePong(payload);
                 break;
             default:
                 break;
@@ -199,6 +222,40 @@ export function useGameClient(playerName) {
         };
         socket.send(JSON.stringify(payload));
     };
+    useEffect(function () {
+        var interval = window.setInterval(function () {
+            var socket = socketRef.current;
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                return;
+            }
+            var stamp = performance.now();
+            pendingPingsRef.current.set(stamp, stamp);
+            socket.send(JSON.stringify({ type: 'ping', clientSentTime: stamp }));
+            if (pendingPingsRef.current.size > 5) {
+                var first = pendingPingsRef.current.keys().next().value;
+                if (typeof first === 'number') {
+                    pendingPingsRef.current.delete(first);
+                }
+            }
+        }, PING_INTERVAL_MS);
+        return function () { return window.clearInterval(interval); };
+    }, []);
+    var handlePong = function (payload) {
+        var started = pendingPingsRef.current.get(payload.clientSentTime);
+        if (started === undefined) {
+            return;
+        }
+        pendingPingsRef.current.delete(payload.clientSentTime);
+        var rtt = performance.now() - started;
+        var oneWay = Math.max(Math.round(rtt / 2), 0);
+        setLiveLatencyMs(function (prev) {
+            if (prev === null) {
+                return oneWay;
+            }
+            return Math.round(lerp(prev, oneWay, LATENCY_SMOOTHING));
+        });
+        setLiveLatencyUpdatedAt(Date.now());
+    };
     var updateInputState = function (key, pressed) {
         var _a;
         var mapped = mapKeyToDirection(key);
@@ -210,15 +267,22 @@ export function useGameClient(playerName) {
         }
         lastInputRef.current = __assign(__assign({}, lastInputRef.current), (_a = {}, _a[mapped] = pressed, _a));
     };
+    var hasLiveLatency = liveLatencyMs !== null;
     return useMemo(function () { return ({
         players: players,
         coins: coins,
         world: world,
         phase: phase,
         lobby: lobby,
-        latencyMs: 0,
+        countdownMs: countdownMs,
+        matchRemainingMs: matchRemainingMs,
+        result: result,
+        latencyMs: liveLatencyMs,
         serverLatencyMs: serverLatencyMs,
+        hasLiveLatency: hasLiveLatency,
+        liveLatencyUpdatedAt: liveLatencyUpdatedAt,
         status: status,
+        playerId: playerId,
         reconnect: reconnect,
     }); }, [
         players,
@@ -226,8 +290,15 @@ export function useGameClient(playerName) {
         world,
         phase,
         lobby,
+        countdownMs,
+        matchRemainingMs,
+        result,
         serverLatencyMs,
+        liveLatencyMs,
+        hasLiveLatency,
+        liveLatencyUpdatedAt,
         status,
+        playerId,
         reconnect,
     ]);
 }

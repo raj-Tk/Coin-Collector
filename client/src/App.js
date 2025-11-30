@@ -4,6 +4,7 @@ import { GameCanvas } from './components/GameCanvas';
 import { Scoreboard } from './components/Scoreboard';
 import { LobbyOverlay } from './components/LobbyOverlay';
 import { useGameClient } from './hooks/useGameClient';
+import { useGameAudio } from './hooks/useGameAudio';
 function useDefaultName() {
     return useMemo(function () { return "Pilot-".concat(Math.floor(Math.random() * 900 + 100)); }, []);
 }
@@ -20,5 +21,12 @@ function JoinPanel(_a) {
 function GameSurface(_a) {
     var playerName = _a.playerName, onLeave = _a.onLeave;
     var game = useGameClient(playerName);
-    return (_jsxs("section", { className: "game-surface", children: [_jsxs("div", { className: "board", children: [_jsx(GameCanvas, { players: game.players, coins: game.coins, world: game.world, phase: game.phase }), _jsx(LobbyOverlay, { phase: game.phase, status: game.status, lobby: game.lobby })] }), _jsxs("aside", { children: [_jsx(Scoreboard, { players: game.players, lobby: game.lobby, clientLatencyMs: game.latencyMs, serverLatencyMs: game.serverLatencyMs, status: game.status }), _jsxs("div", { className: "actions", children: [_jsx("button", { type: "button", onClick: game.reconnect, className: "ghost", children: "Reconnect" }), _jsx("button", { type: "button", onClick: onLeave, className: "ghost", children: "Change name" })] })] })] }));
+    useGameAudio({
+        phase: game.phase,
+        countdownMs: game.countdownMs,
+        players: game.players,
+        selfId: game.playerId,
+        result: game.result,
+    });
+    return (_jsxs("section", { className: "game-surface", children: [_jsxs("div", { className: "board", children: [_jsx(GameCanvas, { players: game.players, coins: game.coins, world: game.world, phase: game.phase, countdownMs: game.countdownMs, matchRemainingMs: game.matchRemainingMs, result: game.result }), _jsx(LobbyOverlay, { phase: game.phase, status: game.status, lobby: game.lobby, countdownMs: game.countdownMs, result: game.result })] }), _jsxs("aside", { children: [_jsx(Scoreboard, { players: game.players, lobby: game.lobby, phase: game.phase, countdownMs: game.countdownMs, matchRemainingMs: game.matchRemainingMs, result: game.result, latencyMs: game.latencyMs, serverLatencyMs: game.serverLatencyMs, hasLiveLatency: game.hasLiveLatency, liveLatencyUpdatedAt: game.liveLatencyUpdatedAt, status: game.status }), _jsxs("div", { className: "actions", children: [_jsx("button", { type: "button", onClick: game.reconnect, className: "ghost", children: "Reconnect" }), _jsx("button", { type: "button", onClick: onLeave, className: "ghost", children: "Change name" })] })] })] }));
 }

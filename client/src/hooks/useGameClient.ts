@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CoinSnapshot, Phase, PlayerSnapshot, Vector2, WorldStateMeta } from '../types';
+import type { CoinSnapshot, MatchResult, Phase, PlayerSnapshot, Vector2, WorldStateMeta } from '../types';
 
 const SERVER_URL =
   ((import.meta as { env?: Record<string, string | undefined> })?.env?.VITE_SERVER_URL as
@@ -45,12 +45,18 @@ interface LobbyMessage {
   connectedPlayers: number;
   requiredPlayers: number;
   phase: Phase;
+  countdownMs?: number | null;
+  matchRemainingMs?: number | null;
+  result?: MatchResult | null;
 }
 
 interface StateMessage {
   type: 'state';
   serverTime: number;
   phase: Phase;
+  countdownMs?: number | null;
+  matchRemainingMs?: number | null;
+  result?: MatchResult | null;
   players: Array<{ id: string; name: string; color: string; position: Vector2; score: number }>;
   coins: Array<{ id: string; position: Vector2 }>;
 }
@@ -69,24 +75,32 @@ export interface GameClientSnapshot {
   world: WorldStateMeta;
   phase: Phase;
   lobby: LobbySnapshot;
+  countdownMs: number | null;
+  matchRemainingMs: number | null;
+  result: MatchResult | null;
   latencyMs: number | null;
   serverLatencyMs: number;
   hasLiveLatency: boolean;
   liveLatencyUpdatedAt: number | null;
   status: ConnectionStatus;
+  playerId: string | null;
   reconnect: () => void;
 }
 
 export function useGameClient(playerName: string): GameClientSnapshot {
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [phase, setPhase] = useState<Phase>('waiting');
-  const [world, setWorld] = useState<WorldStateMeta>({ width: 960, height: 540, playerRadius: 24, coinRadius: 18 });
+  const [world, setWorld] = useState<WorldStateMeta>({ width: 960, height: 540, playerRadius: 16, coinRadius: 18, walls: [] });
   const [serverLatencyMs, setServerLatencyMs] = useState(DEFAULT_SERVER_LATENCY_MS);
   const [liveLatencyMs, setLiveLatencyMs] = useState<number | null>(null);
   const [liveLatencyUpdatedAt, setLiveLatencyUpdatedAt] = useState<number | null>(null);
   const [coins, setCoins] = useState<CoinSnapshot[]>([]);
   const [players, setPlayers] = useState<PlayerSnapshot[]>([]);
   const [lobby, setLobby] = useState<LobbySnapshot>({ connectedPlayers: 0, requiredPlayers: 2 });
+  const [countdownMs, setCountdownMs] = useState<number | null>(null);
+  const [matchRemainingMs, setMatchRemainingMs] = useState<number | null>(null);
+  const [result, setResult] = useState<MatchResult | null>(null);
+  const [playerId, setPlayerId] = useState<string | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   const [connectionKey, setConnectionKey] = useState<number>(0);
@@ -97,6 +111,12 @@ export function useGameClient(playerName: string): GameClientSnapshot {
   const metaRef = useRef<Map<string, PlayerMeta>>(new Map());
   const timeOffsetRef = useRef<number | null>(null);
   const pendingPingsRef = useRef<Map<number, number>>(new Map());
+
+  const applyPhaseMeta = (meta?: { countdownMs?: number | null; matchRemainingMs?: number | null; result?: MatchResult | null }) => {
+    setCountdownMs(meta?.countdownMs ?? null);
+    setMatchRemainingMs(meta?.matchRemainingMs ?? null);
+    setResult(meta?.result ?? null);
+  };
 
   const reconnect = useCallback(() => {
     setConnectionKey((value: number) => value + 1);
@@ -211,17 +231,22 @@ export function useGameClient(playerName: string): GameClientSnapshot {
     switch (payload.type) {
       case 'welcome':
         playerIdRef.current = payload.playerId;
+        setPlayerId(payload.playerId);
         setWorld(payload.world);
         setPhase(payload.phase);
+        setStatus(payload.phase === 'running' ? 'running' : 'waiting');
+        applyPhaseMeta();
         setServerLatencyMs(payload.latencyMs);
         break;
       case 'lobby':
         setPhase(payload.phase);
         setLobby({ connectedPlayers: payload.connectedPlayers, requiredPlayers: payload.requiredPlayers });
         setStatus(payload.phase === 'running' ? 'running' : 'waiting');
+        applyPhaseMeta(payload);
         break;
       case 'state':
         ingestState(payload);
+        applyPhaseMeta(payload);
         break;
       case 'pong':
         handlePong(payload);
@@ -342,11 +367,15 @@ export function useGameClient(playerName: string): GameClientSnapshot {
       world,
       phase,
       lobby,
+      countdownMs,
+      matchRemainingMs,
+      result,
       latencyMs: liveLatencyMs,
       serverLatencyMs,
       hasLiveLatency,
       liveLatencyUpdatedAt,
       status,
+      playerId,
       reconnect,
     }),
     [
@@ -355,11 +384,15 @@ export function useGameClient(playerName: string): GameClientSnapshot {
       world,
       phase,
       lobby,
+      countdownMs,
+      matchRemainingMs,
+      result,
       serverLatencyMs,
       liveLatencyMs,
       hasLiveLatency,
       liveLatencyUpdatedAt,
       status,
+      playerId,
       reconnect,
     ],
   );

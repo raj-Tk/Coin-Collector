@@ -146,6 +146,42 @@ button.ghost {
   box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.15);
 }
 
+.board__hud {
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.timer-pill {
+  min-width: 160px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 999px;
+  padding: 0.35rem 1.25rem;
+  text-align: center;
+  box-shadow: 0 15px 40px rgba(2, 6, 23, 0.5);
+}
+
+.timer-pill__eyebrow {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  font-size: 0.65rem;
+  color: #38bdf8;
+}
+
+.timer-pill__value {
+  margin: 0.15rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
 .canvas-shell canvas {
   width: 100%;
   height: 100%;
@@ -157,17 +193,27 @@ button.ghost {
   top: 1.5rem;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(248, 250, 252, 0.2);
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 27, 75, 0.9));
+  border: 1px solid rgba(248, 250, 252, 0.25);
   border-radius: 1rem;
   padding: 1rem 1.5rem;
   text-align: center;
-  box-shadow: 0 10px 30px rgba(2, 6, 23, 0.6);
+  box-shadow: 0 15px 45px rgba(2, 6, 23, 0.65);
+  animation: floaty 4s ease-in-out infinite;
 }
 
 .lobby-overlay h2 {
   margin: 0 0 0.35rem;
   font-size: 1rem;
+}
+
+.lobby-overlay.phase-countdown {
+  border-color: rgba(248, 250, 252, 0.4);
+  color: #f8fafc;
+}
+
+.lobby-overlay.phase-gameover {
+  border-color: rgba(248, 113, 113, 0.5);
 }
 
 .scoreboard {
@@ -182,6 +228,25 @@ button.ghost {
   gap: 1rem;
 }
 
+.scoreboard__timer,
+.scoreboard__result {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 0.85rem;
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.scoreboard__result {
+  flex-direction: column;
+  gap: 0.25rem;
+  background: rgba(20, 83, 45, 0.3);
+  border-color: rgba(74, 222, 128, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.25);
+}
+
 .scoreboard__eyebrow {
   margin: 0;
   text-transform: uppercase;
@@ -193,6 +258,10 @@ button.ghost {
 .scoreboard__status-text {
   font-size: 1.15rem;
   margin: 0.35rem 0 0;
+}
+
+.scoreboard__status-text.is-pulsing {
+  animation: pulseGlow 1s ease-in-out infinite;
 }
 
 .scoreboard__subtext {
@@ -217,6 +286,7 @@ button.ghost {
 .scoreboard__list li.is-self .player-pill {
   border-color: #f472b6;
   background: rgba(244, 114, 182, 0.15);
+  box-shadow: 0 0 20px rgba(244, 114, 182, 0.2);
 }
 
 .player-pill {
@@ -227,6 +297,7 @@ button.ghost {
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.4);
   gap: 1rem;
+  background: rgba(15, 23, 42, 0.7);
 }
 
 .player-pill__name {
@@ -260,5 +331,36 @@ button.ghost {
 
   .actions {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .scoreboard__status,
+  .scoreboard__timer {
+    flex-direction: column;
+  }
+}
+
+@keyframes floaty {
+  0% {
+    transform: translate(-50%, 0);
+  }
+  50% {
+    transform: translate(-50%, -6px);
+  }
+  100% {
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes pulseGlow {
+  0% {
+    text-shadow: 0 0 6px rgba(248, 250, 252, 0.4);
+  }
+  50% {
+    text-shadow: 0 0 16px rgba(248, 250, 252, 0.7);
+  }
+  100% {
+    text-shadow: 0 0 6px rgba(248, 250, 252, 0.4);
   }
 }

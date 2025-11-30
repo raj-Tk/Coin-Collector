@@ -1,4 +1,4 @@
-export type Phase = 'waiting' | 'running';
+export type Phase = 'waiting' | 'countdown' | 'running' | 'gameover';
 
 export interface Vector2 {
   x: number;
@@ -19,14 +19,29 @@ export interface CoinSnapshot {
   position: Vector2;
 }
 
+export interface WallMeta {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface WorldStateMeta {
   width: number;
   height: number;
   playerRadius: number;
   coinRadius: number;
+  walls: WallMeta[];
 }
 
 export interface LobbyInfo {
   connectedPlayers: number;
   requiredPlayers: number;
+}
+
+export interface MatchResult {
+  winners: Array<{ id: string; name: string; score: number }>;
+  topScore: number;
+  isTie: boolean;
 }
